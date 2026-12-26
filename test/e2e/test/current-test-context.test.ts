@@ -748,3 +748,45 @@ test('counts global expect assertions of work started outside of tests on the ru
     }
   `)
 })
+
+test('TestRunner.tracksConcurrentTask reports whether the current test is tracked', async () => {
+  const { stderr, testTree } = await runInlineTests({
+    'basic.test.ts': /* ts */ `
+      import { expect, test, TestRunner } from 'vitest'
+
+      const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
+      const tracked = ${tracksCurrentTask}
+
+      test('sequential', async () => {
+        expect(TestRunner.tracksConcurrentTask()).toBe(tracked)
+      })
+
+      test.concurrent('first', async () => {
+        await sleep(30)
+        expect(TestRunner.tracksConcurrentTask()).toBe(tracked)
+        if (tracked) {
+          expect(TestRunner.getCurrentTest()?.name).toBe('first')
+        }
+      })
+
+      test.concurrent('second', async () => {
+        await sleep(10)
+        expect(TestRunner.tracksConcurrentTask()).toBe(tracked)
+        if (tracked) {
+          expect(TestRunner.getCurrentTest()?.name).toBe('second')
+        }
+      })
+    `,
+  })
+
+  expect(stderr).toBe('')
+  expect(testTree()).toMatchInlineSnapshot(`
+    {
+      "basic.test.ts": {
+        "first": "passed",
+        "second": "passed",
+        "sequential": "passed",
+      },
+    }
+  `)
+})
